@@ -22,10 +22,17 @@ from .guard import Finding
 from .knowledge import KnowledgeBase
 from .profile import QUESTIONS, OrgProfile, load_profile, save_profile
 
-app = typer.Typer(help="GRC Agent — AI-assisted governance, risk and compliance (Gemini).", no_args_is_help=True)
+app = typer.Typer(help="GRC Agent — AI-assisted governance, risk and compliance (Gemini).")
 kb_app = typer.Typer(help="Inspect the local knowledge base.")
 app.add_typer(kb_app, name="kb")
 console = Console()
+
+
+@app.callback(invoke_without_command=True)
+def _main(ctx: typer.Context) -> None:
+    """Open interactive vCISO chat when invoked without a subcommand."""
+    if ctx.invoked_subcommand is None:
+        chat()
 
 DATA_NOTICE = (
     "[bold]Data handling:[/bold] prompts go to the Google Gemini API. Do not enter PHI, CUI, customer "

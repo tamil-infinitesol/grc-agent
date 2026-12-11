@@ -24,9 +24,13 @@ dev = ["pytest>=8", "ruff>=0.5"]
 
 [project.scripts]
 grc-agent = "grc_agent.cli:app"
+grc = "grc_agent.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/grc-agent/knowledge" = ["knowledge/*"]
 
 [tool.ruff]
 line-length = 120
