@@ -10,7 +10,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 
-uv tool install --force $RepoUrl
+uv tool install --force --python 3.12 $RepoUrl
 uv tool update-shell 2>$null
 
 $localBin = "$env:USERPROFILE\.local\bin"
@@ -18,13 +18,26 @@ if ($env:Path -notlike "*$localBin*") {
     $env:Path = "$localBin;$env:Path"
 }
 
+$grcHome = Join-Path $env:USERPROFILE ".grc-agent"
+$envFile = Join-Path $grcHome ".env"
+if (-not (Test-Path $envFile) -and -not $env:GEMINI_API_KEY) {
+    $key = Read-Host "Paste your Gemini API key (Enter to skip)"
+    if ($key) {
+        New-Item -ItemType Directory -Force $grcHome | Out-Null
+        Set-Content -Path $envFile -Value "GEMINI_API_KEY=$($key.Trim())" -Encoding ascii
+        Write-Host "Saved key to $envFile" -ForegroundColor Green
+    }
+}
+
 Write-Host ""
 Write-Host "Installed successfully!" -ForegroundColor Green
-Write-Host "Next steps:"
-Write-Host "  1. Set your Gemini API key (once):"
-Write-Host "     New-Item -ItemType Directory -Force `"$env:USERPROFILE\.grc-agent`" | Out-Null"
-Write-Host "     Set-Content `"$env:USERPROFILE\.grc-agent\.env`" `"GEMINI_API_KEY=your-key-here`""
-Write-Host "  2. Run from any folder (open a new terminal if 'grc' is not found yet):"
-Write-Host "     grc version"
-Write-Host "     grc init"
-Write-Host "     grc"
+Write-Host "Run from any folder (open a new terminal if 'grc' is not found yet):"
+Write-Host "  grc            # opens the chat"
+Write-Host "  grc version    # checks the install and key"
+Write-Host "  grc init       # organization profile"
+if (-not (Test-Path $envFile) -and -not $env:GEMINI_API_KEY) {
+    Write-Host ""
+    Write-Host "No API key yet. Add it later with:" -ForegroundColor Yellow
+    Write-Host "  New-Item -ItemType Directory -Force `"$grcHome`" | Out-Null"
+    Write-Host "  Set-Content `"$envFile`" `"GEMINI_API_KEY=your-key-here`" -Encoding ascii"
+}

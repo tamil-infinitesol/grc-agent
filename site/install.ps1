@@ -1,0 +1,43 @@
+$ErrorActionPreference = "Stop"
+
+$RepoUrl = "git+https://github.com/tamil-infinitesol/grc-agent.git"
+
+Write-Host "Installing GRC Agent (grc / grc-agent)..." -ForegroundColor Cyan
+
+if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+    Write-Host "Installing uv package manager..." -ForegroundColor Yellow
+    irm https://astral.sh/uv/install.ps1 | iex
+    $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+}
+
+uv tool install --force --python 3.12 $RepoUrl
+uv tool update-shell 2>$null
+
+$localBin = "$env:USERPROFILE\.local\bin"
+if ($env:Path -notlike "*$localBin*") {
+    $env:Path = "$localBin;$env:Path"
+}
+
+$grcHome = Join-Path $env:USERPROFILE ".grc-agent"
+$envFile = Join-Path $grcHome ".env"
+if (-not (Test-Path $envFile) -and -not $env:GEMINI_API_KEY) {
+    $key = Read-Host "Paste your Gemini API key (Enter to skip)"
+    if ($key) {
+        New-Item -ItemType Directory -Force $grcHome | Out-Null
+        Set-Content -Path $envFile -Value "GEMINI_API_KEY=$($key.Trim())" -Encoding ascii
+        Write-Host "Saved key to $envFile" -ForegroundColor Green
+    }
+}
+
+Write-Host ""
+Write-Host "Installed successfully!" -ForegroundColor Green
+Write-Host "Run from any folder (open a new terminal if 'grc' is not found yet):"
+Write-Host "  grc            # opens the chat"
+Write-Host "  grc version    # checks the install and key"
+Write-Host "  grc init       # organization profile"
+if (-not (Test-Path $envFile) -and -not $env:GEMINI_API_KEY) {
+    Write-Host ""
+    Write-Host "No API key yet. Add it later with:" -ForegroundColor Yellow
+    Write-Host "  New-Item -ItemType Directory -Force `"$grcHome`" | Out-Null"
+    Write-Host "  Set-Content `"$envFile`" `"GEMINI_API_KEY=your-key-here`" -Encoding ascii"
+}

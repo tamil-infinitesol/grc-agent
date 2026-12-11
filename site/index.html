@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRC Agent: install</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 48px auto; padding: 0 20px; line-height: 1.6; color: #1a1a1a; }
+  h1 { margin-bottom: 4px; }
+  pre { background: #111; color: #eee; padding: 14px 16px; border-radius: 8px; overflow-x: auto; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+<h1>GRC Agent</h1>
+<p class="muted">AI governance, risk and compliance assistant for the terminal (Gemini).</p>
+
+<h2>Install</h2>
+<p><strong>Windows (PowerShell)</strong></p>
+<pre id="ps">irm https://HOST/install.ps1 | iex</pre>
+<p><strong>macOS / Linux</strong></p>
+<pre id="sh">curl -LsSf https://HOST/install.sh | sh</pre>
+
+<p class="muted">The installer asks for your Gemini API key (from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>) and saves it to <code>~/.grc-agent/.env</code>. Press Enter to skip and add it later.
+
+<h2>Use</h2>
+<pre>grc            # opens the chat
+grc version    # checks the install and key
+grc init       # organization profile</pre>
+
+<p class="muted">Source: <a href="https://github.com/tamil-infinitesol/grc-agent">github.com/tamil-infinitesol/grc-agent</a></p>
+<script>
+  for (const id of ["ps", "sh"]) {
+    const el = document.getElementById(id);
+    el.textContent = el.textContent.replace("HOST", location.host);
+  }
+</script>
+</body>
+</html>
