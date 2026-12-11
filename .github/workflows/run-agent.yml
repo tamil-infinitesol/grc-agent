@@ -1,0 +1,81 @@
+name: Run GRC Agent
+
+# Run the agent from GitHub's "Actions" tab without installing anything locally.
+# Outputs are uploaded as a downloadable workflow artifact (never committed automatically).
+#
+# Required repository secret:  GEMINI_API_KEY
+# Optional repository secret:  GRC_ORG_PROFILE  (contents of .grc/org_profile.yaml)
+# Optional repository variable: GEMINI_MODEL
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "What to run"
+        required: true
+        type: choice
+        options: [policy, gap, map, risk, inventory]
+      target:
+        description: "policy: title | gap: framework (soc2, iso27001, cmmc, iso42001, hipaa, cis) | map: topic | risk: focus | inventory: ai or data"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install .
+      - name: Restore organization profile
+        env:
+          ORG_PROFILE: ${{ secrets.GRC_ORG_PROFILE }}
+        run: |
+          if [ -n "$ORG_PROFILE" ]; then
+            mkdir -p .grc && printf '%s\n' "$ORG_PROFILE" > .grc/org_profile.yaml
+          else
+            echo "::warning::GRC_ORG_PROFILE secret not set; output will be generic."
+          fi
+      - name: Run agent
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          GRC_NONINTERACTIVE: "1"
+          # Inputs are passed through env vars (never interpolated into the script) to prevent injection.
+          CMD: ${{ inputs.command }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          case "$CMD" in
+            policy)
+              grc-agent policy "${TARGET:?Provide a policy title in target}" --no-questions ;;
+            gap)
+              FW="${TARGET:-soc2}"
+              if [ -f "current-state/${FW}.md" ]; then
+                grc-agent gap "$FW" --state "current-state/${FW}.md"
+              else
+                grc-agent gap "$FW" --questions 0
+              fi ;;
+            map)
+              grc-agent map "${TARGET:-all}" ;;
+            risk)
+              grc-agent risk --focus "${TARGET:-}" ;;
+            inventory)
+              grc-agent inventory "${TARGET:-ai}" ;;
+          esac
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grc-output-${{ inputs.command }}-${{ github.run_number }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 30

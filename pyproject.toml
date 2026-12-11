@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grc-agent"
+version = "0.1.0"
+description = "AI GRC agent (Gemini) for policy drafting, gap analysis, control mapping, risk registers and AI/data inventories."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary - internal use" }
+dependencies = [
+  "google-genai>=1.0",
+  "pydantic>=2.6",
+  "typer>=0.12",
+  "rich>=13.7",
+  "python-dotenv>=1.0",
+  "pyyaml>=6.0",
+  "pypdf>=4.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+grc-agent = "grc_agent.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

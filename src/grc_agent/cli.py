@@ -1,0 +1,297 @@
+"""Command-line interface: `grc-agent --help`."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import typer
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.prompt import Confirm, Prompt
+from rich.table import Table
+
+from . import __version__
+from . import prompts as P
+from .agent import DataGuardError, GRCAgent, missing_sections
+from .config import ConfigError, Settings, load_settings
+from .exporters import stamped, write_csv, write_md
+from .guard import Finding
+from .knowledge import KnowledgeBase
+from .profile import QUESTIONS, OrgProfile, load_profile, save_profile
+
+app = typer.Typer(help="GRC Agent — AI-assisted governance, risk and compliance (Gemini).", no_args_is_help=True)
+kb_app = typer.Typer(help="Inspect the local knowledge base.")
+app.add_typer(kb_app, name="kb")
+console = Console()
+
+DATA_NOTICE = (
+    "[bold]Data handling:[/bold] prompts go to the Google Gemini API. Do not enter PHI, CUI, customer "
+    "data or secrets unless your Gemini terms (paid tier / Vertex AI with a BAA where required) and "
+    "your AI policy allow it. Outputs are drafts: a qualified reviewer must approve them."
+)
+
+
+# -- helpers ---------------------------------------------------------------------------------------
+def _interactive() -> bool:
+    return sys.stdin.isatty() and os.getenv("GRC_NONINTERACTIVE", "").lower() not in {"1", "true", "yes"}
+
+
+def _guard_hook(findings: list[Finding]) -> bool:
+    console.print("[yellow]Possible sensitive data detected in what is about to be sent:[/yellow]")
+    for f in findings:
+        console.print(f"  • {f.kind}: {f.sample}")
+    if not _interactive():
+        return False
+    return Confirm.ask("Send anyway?", default=False)
+
+
+def _settings() -> Settings:
+    return load_settings()
+
+
+def _agent(settings: Settings, need_profile: bool = False) -> GRCAgent:
+    from .llm import GeminiLLM
+
+    try:
+        key = settings.require_key()
+    except ConfigError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(2) from exc
+    profile = load_profile(settings.profile_path)
+    if profile.is_empty():
+        console.print("[yellow]No organization profile found. Outputs will be generic.[/yellow]")
+        if need_profile and _interactive() and Confirm.ask("Run the profile questionnaire now?", default=True):
+            profile = _run_init(settings, profile)
+    kb = KnowledgeBase.from_folder(settings.knowledge_dir)
+    llm = GeminiLLM(api_key=key, model=settings.model, temperature=settings.temperature)
+    return GRCAgent(llm, kb, profile, guard_hook=_guard_hook)
+
+
+def _ask_all(questions: list[str]) -> dict[str, str]:
+    answers: dict[str, str] = {}
+    if not questions:
+        return answers
+    console.print("[dim]Answer each question (press Enter to skip).[/dim]")
+    for i, q in enumerate(questions, start=1):
+        answers[q] = Prompt.ask(f"[cyan]{i}.[/cyan] {q}", default="", show_default=False)
+    return answers
+
+
+def _run_init(settings: Settings, current: OrgProfile) -> OrgProfile:
+    console.print(Panel("Organization profile — every output is tailored to these answers.", style="cyan"))
+    data = current.model_dump()
+    for field, question, example in QUESTIONS:
+        default = data.get(field) or ""
+        hint = f" [dim](e.g., {example})[/dim]" if example and not default else ""
+        data[field] = Prompt.ask(f"{question}{hint}", default=default, show_default=bool(default))
+    profile = OrgProfile.model_validate(data)
+    save_profile(profile, settings.profile_path)
+    console.print(f"[green]Saved[/green] {settings.profile_path}")
+    return profile
+
+
+def _run(fn):
+    try:
+        return fn()
+    except DataGuardError as exc:
+        console.print(f"[red]{exc}[/red] Remove the sensitive data and try again.")
+        raise typer.Exit(3) from exc
+
+
+# -- commands --------------------------------------------------------------------------------------
+@app.command()
+def version() -> None:
+    """Show version and active model."""
+    s = _settings()
+    console.print(f"grc-agent {__version__} · model {s.model} · key {'set' if s.api_key else 'NOT set'}")
+
+
+@app.command()
+def init() -> None:
+    """Create or update the organization profile (.grc/org_profile.yaml)."""
+    s = _settings()
+    _run_init(s, load_profile(s.profile_path))
+
+
+@app.command()
+def policy(
+    title: str = typer.Argument(..., help='Policy title, e.g. "Access Control Policy"'),
+    questions: bool = typer.Option(True, "--questions/--no-questions", help="Ask clarifying questions first."),
+) -> None:
+    """Draft an audit-ready policy in the standard 8-section format."""
+    s = _settings()
+    agent = _agent(s, need_profile=True)
+    console.print(DATA_NOTICE)
+    answers: dict[str, str] = {}
+    if questions and _interactive():
+        with console.status("Preparing clarifying questions…"):
+            qs = agent.policy_questions(title)
+        answers = _ask_all(qs)
+    with console.status(f"Drafting {title}…"):
+        text = _run(lambda: agent.draft_policy(title, answers))
+    gaps = missing_sections(text)
+    if gaps:
+        console.print(f"[yellow]Warning: missing sections {gaps}. Review before use.[/yellow]")
+    path = write_md(text, stamped(s.output_dir / "policies", title, "md"))
+    console.print(Markdown(text[:3000] + ("\n\n…" if len(text) > 3000 else "")))
+    console.print(f"\n[green]Saved[/green] {path}")
+
+
+@app.command()
+def gap(
+    framework: str = typer.Argument(..., help=f"One of: {', '.join(P.FRAMEWORKS)}"),
+    state: Path | None = typer.Option(None, help="File describing your current state (md/txt)."),
+    scope: str = typer.Option("", help='Limit scope, e.g. "Access control" or "Annex A.8".'),
+    max_items: int = typer.Option(25, help="Maximum findings to return."),
+    questions: int = typer.Option(10, help="Questionnaire length when no --state file is given (0 to skip)."),
+) -> None:
+    """Run a framework gap analysis and export CSV + Markdown."""
+    framework = framework.lower()
+    if framework not in P.FRAMEWORKS:
+        console.print(f"[red]Unknown framework.[/red] Choose from: {', '.join(P.FRAMEWORKS)}")
+        raise typer.Exit(1)
+    s = _settings()
+    agent = _agent(s, need_profile=True)
+    console.print(DATA_NOTICE)
+    current = state.read_text(encoding="utf-8") if state else ""
+    if not current and questions and _interactive():
+        with console.status("Building current-state questionnaire…"):
+            qs = agent.gap_questions(framework, scope, questions)
+        current = "\n".join(f"Q: {q}\nA: {a or '(no answer)'}" for q, a in _ask_all(qs).items())
+    with console.status(f"Analysing gaps against {P.framework_label(framework)}…"):
+        report = _run(lambda: agent.gap_analysis(framework, current, scope, max_items))
+    base = s.output_dir / "gap-analysis"
+    csv_path = write_csv([i.model_dump() for i in report.items], stamped(base, f"{framework}-gaps", "csv"))
+    md_path = write_md(GRCAgent.gap_markdown(framework, report, agent.today),
+                       stamped(base, f"{framework}-gap-report", "md"))
+    table = Table(title=f"{framework.upper()} readiness {report.readiness_percent}%")
+    for col in ("Control", "Status", "Risk", "Remediation"):
+        table.add_column(col, overflow="fold")
+    for i in report.items[:15]:
+        table.add_row(f"{i.control_id} {i.control_name}", i.status, i.risk_level, i.remediation)
+    console.print(table)
+    console.print(f"[green]Saved[/green] {csv_path}\n[green]Saved[/green] {md_path}")
+
+
+@app.command("map")
+def map_controls(
+    topic: str = typer.Argument(..., help='Domain to crosswalk, e.g. "access control" or "all"'),
+    frameworks: str = typer.Option("", help="Comma list; default = profile frameworks or SOC2/ISO27001/CMMC/42001."),
+    max_items: int = typer.Option(20, help="Maximum rows."),
+) -> None:
+    """Build a cross-framework control mapping matrix (CSV)."""
+    s = _settings()
+    agent = _agent(s)
+    fws = [f.strip() for f in frameworks.split(",") if f.strip()] or None
+    with console.status(f"Mapping controls for {topic}…"):
+        cw = agent.crosswalk(topic, fws, max_items)
+    path = write_csv([r.model_dump() for r in cw.rows], stamped(s.output_dir / "control-mapping", topic, "csv"))
+    table = Table(title=f"Crosswalk — {topic}")
+    for col in ("Objective", "SOC 2", "ISO 27001", "CMMC", "ISO 42001"):
+        table.add_column(col, overflow="fold")
+    for r in cw.rows[:15]:
+        table.add_row(r.control_objective, r.soc2, r.iso27001, r.cmmc, r.iso42001)
+    console.print(table)
+    console.print(f"[green]Saved[/green] {path}")
+
+
+@app.command()
+def risk(
+    count: int = typer.Option(15, help="Number of risks to generate."),
+    focus: str = typer.Option("", help='Optional focus, e.g. "Azure to AWS migration" or "generative AI".'),
+) -> None:
+    """Generate a scored starter risk register (5x5 likelihood x impact)."""
+    s = _settings()
+    agent = _agent(s, need_profile=True)
+    with console.status("Building risk register…"):
+        rows = _run(lambda: agent.risk_register(count, focus))
+    path = write_csv(rows, stamped(s.output_dir / "risk-register", focus or "risk-register", "csv"))
+    table = Table(title="Risk register (sorted by inherent score)")
+    for col in ("ID", "Risk", "L", "I", "Score", "Rating", "Owner"):
+        table.add_column(col, overflow="fold")
+    for r in rows:
+        table.add_row(r["risk_id"], r["title"], str(r["likelihood"]), str(r["impact"]),
+                      str(r["inherent_score"]), r["inherent_rating"], r["owner"])
+    console.print(table)
+    console.print(f"[green]Saved[/green] {path}")
+
+
+@app.command()
+def inventory(
+    kind: str = typer.Argument("ai", help="ai = AI system inventory (ISO 42001); data = data inventory"),
+    count: int = typer.Option(10, help="Number of starter entries."),
+) -> None:
+    """Generate a starter Data or AI System inventory (CSV)."""
+    s = _settings()
+    agent = _agent(s, need_profile=True)
+    kind = kind.lower()
+    if kind not in {"ai", "data"}:
+        console.print("[red]kind must be 'ai' or 'data'[/red]")
+        raise typer.Exit(1)
+    with console.status(f"Building {kind} inventory…"):
+        rows = agent.ai_inventory(count) if kind == "ai" else agent.data_inventory(count)
+    path = write_csv(rows, stamped(s.output_dir / "inventories", f"{kind}-inventory", "csv"))
+    console.print(f"[green]{len(rows)} entries saved[/green] {path}")
+
+
+@app.command()
+def chat() -> None:
+    """Interactive vCISO chat grounded in your knowledge base. Type /exit to quit."""
+    s = _settings()
+    agent = _agent(s)
+    console.print(Panel(f"GRC Agent chat · {s.model} · {len(agent.kb.chunks)} knowledge chunks\n{DATA_NOTICE}",
+                        style="cyan"))
+    history: list[tuple[str, str]] = []
+    transcript: list[str] = []
+    while True:
+        try:
+            msg = Prompt.ask("[bold cyan]you[/bold cyan]")
+        except (EOFError, KeyboardInterrupt):
+            break
+        if msg.strip() in {"/exit", "/quit"}:
+            break
+        if msg.strip() == "/save":
+            path = write_md("\n\n".join(transcript), stamped(s.output_dir / "chats", "chat", "md"))
+            console.print(f"[green]Saved[/green] {path}")
+            continue
+        if not msg.strip():
+            continue
+        try:
+            with console.status("Thinking…"):
+                reply = agent.chat_reply(history, msg)
+        except DataGuardError as exc:
+            console.print(f"[red]{exc}[/red]")
+            continue
+        history += [("user", msg), ("model", reply)]
+        history = history[-20:]  # keep the last 10 exchanges
+        transcript += [f"**You:** {msg}", f"**GRC Agent:**\n\n{reply}"]
+        console.print(Markdown(reply))
+
+
+@kb_app.command("list")
+def kb_list() -> None:
+    """List documents loaded into the knowledge base."""
+    s = _settings()
+    kb = KnowledgeBase.from_folder(s.knowledge_dir)
+    table = Table(title=f"Knowledge base: {s.knowledge_dir}")
+    table.add_column("Document")
+    table.add_column("Chunks", justify="right")
+    for name, n in sorted(kb.sources.items()):
+        table.add_row(name, str(n))
+    console.print(table)
+
+
+@kb_app.command("search")
+def kb_search(query: str, k: int = typer.Option(5, "--k", "-k", help="Number of results.")) -> None:
+    """Search the knowledge base locally (no API call)."""
+    s = _settings()
+    kb = KnowledgeBase.from_folder(s.knowledge_dir)
+    for chunk, score in kb.search(query, k):
+        console.print(Panel(chunk.text[:700], title=f"{chunk.citation} · score {score:.2f}", title_align="left"))
+
+
+if __name__ == "__main__":
+    app()
