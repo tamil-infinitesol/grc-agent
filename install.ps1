@@ -11,7 +11,11 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 }
 
 uv tool install --force --python 3.12 $RepoUrl
-uv tool update-shell 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Install failed (see the error above). Close any running grc windows and try again." -ForegroundColor Red
+    return
+}
+try { uv tool update-shell *> $null } catch { }
 
 $localBin = "$env:USERPROFILE\.local\bin"
 if ($env:Path -notlike "*$localBin*") {
