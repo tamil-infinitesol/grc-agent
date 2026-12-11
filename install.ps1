@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$RepoUrl = "git+https://github.com/tamil-infinitesol/grc-agent.git"
+$RepoUrl = "https://github.com/tamil-infinitesol/grc-agent/archive/refs/heads/main.zip"  # zip download: no Git needed
 
 Write-Host "Installing GRC Agent (grc / grc-agent)..." -ForegroundColor Cyan
 
@@ -10,9 +10,9 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 
-uv tool install --force --python 3.12 $RepoUrl
+uv tool install --force --reinstall-package grc-agent --refresh-package grc-agent --python 3.12 $RepoUrl
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Install failed (see the error above). Close any running grc windows and try again." -ForegroundColor Red
+    Write-Host "Install failed (see the error above). Check your internet connection, close any open grc windows, then run the install command again." -ForegroundColor Red
     return
 }
 try { uv tool update-shell *> $null } catch { }

@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 
-REPO_URL="git+https://github.com/tamil-infinitesol/grc-agent.git"
+REPO_URL="https://github.com/tamil-infinitesol/grc-agent/archive/refs/heads/main.zip"  # zip download: no Git needed
 
 echo "Installing GRC Agent (grc / grc-agent)..."
 
@@ -11,7 +11,7 @@ if ! command -v uv >/dev/null 2>&1; then
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
-uv tool install --force --python 3.12 "$REPO_URL"
+uv tool install --force --reinstall-package grc-agent --refresh-package grc-agent --python 3.12 "$REPO_URL"
 uv tool update-shell >/dev/null 2>&1 || true
 
 GRC_HOME="$HOME/.grc-agent"
