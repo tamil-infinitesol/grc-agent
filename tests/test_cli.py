@@ -100,5 +100,30 @@ def test_setup_skip_without_key_exits_2(env, monkeypatch):
     assert not (env / "home" / ".env").exists()
 
 
+def test_version_reports_status_in_ascii(env):
+    result = runner.invoke(cli.app, ["version"])
+    assert result.exit_code == 0, result.output
+    assert result.output.isascii(), result.output
+    assert "API key" in result.output and "test-key" not in result.output  # never print the full key
+    assert "environment variable" in result.output
+
+
+def test_version_without_key_points_to_setup(env, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    result = runner.invoke(cli.app, ["version"])
+    assert result.exit_code == 0 and "not set" in result.output and "grc setup" in result.output
+
+
+def test_version_flag(env):
+    result = runner.invoke(cli.app, ["--version"])
+    assert result.exit_code == 0 and result.output.strip() == f"grc-agent {cli.__version__}"
+
+
+def test_cli_source_prints_ascii_only():
+    src = (ROOT / "src" / "grc_agent" / "cli.py").read_text(encoding="utf-8")
+    assert src.isascii(), [ch for ch in src if not ch.isascii()][:5]
+
+
 def test_unknown_framework(env):
     assert runner.invoke(cli.app, ["gap", "pci"]).exit_code == 1

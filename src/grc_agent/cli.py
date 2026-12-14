@@ -22,14 +22,24 @@ from .guard import Finding
 from .knowledge import KnowledgeBase
 from .profile import QUESTIONS, OrgProfile, load_profile, save_profile
 
-app = typer.Typer(help="GRC Agent — AI-assisted governance, risk and compliance (Gemini).")
+app = typer.Typer(help="GRC Agent - AI-assisted governance, risk and compliance (Gemini).")
 kb_app = typer.Typer(help="Inspect the local knowledge base.")
 app.add_typer(kb_app, name="kb")
 console = Console()
 
 
+def _print_version(value: bool) -> None:
+    if value:
+        console.print(f"grc-agent {__version__}", highlight=False)
+        raise typer.Exit()
+
+
 @app.callback(invoke_without_command=True)
-def _main(ctx: typer.Context) -> None:
+def _main(
+    ctx: typer.Context,
+    _version: bool = typer.Option(False, "--version", "-V", callback=_print_version, is_eager=True,
+                                  help="Print the version number and exit."),
+) -> None:
     """Open interactive vCISO chat when invoked without a subcommand."""
     if ctx.invoked_subcommand is None:
         chat()
@@ -49,7 +59,7 @@ def _interactive() -> bool:
 def _guard_hook(findings: list[Finding]) -> bool:
     console.print("[yellow]Possible sensitive data detected in what is about to be sent:[/yellow]")
     for f in findings:
-        console.print(f"  • {f.kind}: {f.sample}")
+        console.print(f"  - {f.kind}: {f.sample}")
     if not _interactive():
         return False
     return Confirm.ask("Send anyway?", default=False)
@@ -113,7 +123,7 @@ def _ask_all(questions: list[str]) -> dict[str, str]:
 
 
 def _run_init(settings: Settings, current: OrgProfile) -> OrgProfile:
-    console.print(Panel("Organization profile — every output is tailored to these answers.", style="cyan"))
+    console.print(Panel("Organization profile - every output is tailored to these answers.", style="cyan"))
     data = current.model_dump()
     for field, question, example in QUESTIONS:
         default = data.get(field) or ""
@@ -136,9 +146,48 @@ def _run(fn):
 # -- commands --------------------------------------------------------------------------------------
 @app.command()
 def version() -> None:
-    """Show version and active model."""
+    """Show the version, model, API key status, knowledge base and profile."""
+    key_in_env = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
     s = _settings()
-    console.print(f"grc-agent {__version__} · model {s.model} · key {'set' if s.api_key else 'NOT set'}")
+    console.print(f"[bold]GRC Agent[/bold] {__version__}")
+    rows: list[tuple[str, str]] = [("Model", s.model)]
+    if s.api_key:
+        rows.append(("API key", f"[green]set[/green] ({_mask(s.api_key)}, from {_key_source(key_in_env)})"))
+    else:
+        rows.append(("API key", "[red]not set[/red] - run [bold]grc setup[/bold]"))
+    docs = _count_docs(s.knowledge_dir)
+    rows.append(("Knowledge", f"{docs} documents in {_short(s.knowledge_dir)}" if docs else
+                 f"[yellow]no documents found[/yellow] in {_short(s.knowledge_dir)}"))
+    rows.append(("Profile", _short(s.profile_path) if s.profile_path.exists() else
+                 "[yellow]not set up[/yellow] - run [bold]grc init[/bold]"))
+    for label, value in rows:
+        console.print(f"  {label:<10} {value}", highlight=False, soft_wrap=True)
+
+
+def _short(path: Path) -> str:
+    """Show paths under the home folder as ~/..., for shorter, more readable output."""
+    try:
+        return str(Path("~") / Path(path).resolve().relative_to(Path.home().resolve()))
+    except ValueError:
+        return str(path)
+
+
+def _key_source(key_in_env: bool) -> str:
+    if key_in_env:
+        return "environment variable"
+    local = Path.cwd() / ".env"
+    if local.is_file() and "GEMINI_API_KEY" in local.read_text(encoding="utf-8", errors="ignore"):
+        return _short(local)
+    return _short(global_env_file())
+
+
+def _count_docs(folder: Path) -> int:
+    from .knowledge import SUPPORTED
+
+    if not folder.is_dir():
+        return 0
+    return sum(1 for p in folder.rglob("*") if p.suffix.lower() in SUPPORTED
+               and not p.name.startswith(("README", "NOTICE")))
 
 
 @app.command()
@@ -174,16 +223,16 @@ def policy(
     console.print(DATA_NOTICE)
     answers: dict[str, str] = {}
     if questions and _interactive():
-        with console.status("Preparing clarifying questions…"):
+        with console.status("Preparing clarifying questions..."):
             qs = agent.policy_questions(title)
         answers = _ask_all(qs)
-    with console.status(f"Drafting {title}…"):
+    with console.status(f"Drafting {title}..."):
         text = _run(lambda: agent.draft_policy(title, answers))
     gaps = missing_sections(text)
     if gaps:
         console.print(f"[yellow]Warning: missing sections {gaps}. Review before use.[/yellow]")
     path = write_md(text, stamped(s.output_dir / "policies", title, "md"))
-    console.print(Markdown(text[:3000] + ("\n\n…" if len(text) > 3000 else "")))
+    console.print(Markdown(text[:3000] + ("\n\n..." if len(text) > 3000 else "")))
     console.print(f"\n[green]Saved[/green] {path}")
 
 
@@ -205,10 +254,10 @@ def gap(
     console.print(DATA_NOTICE)
     current = state.read_text(encoding="utf-8") if state else ""
     if not current and questions and _interactive():
-        with console.status("Building current-state questionnaire…"):
+        with console.status("Building current-state questionnaire..."):
             qs = agent.gap_questions(framework, scope, questions)
         current = "\n".join(f"Q: {q}\nA: {a or '(no answer)'}" for q, a in _ask_all(qs).items())
-    with console.status(f"Analysing gaps against {P.framework_label(framework)}…"):
+    with console.status(f"Analysing gaps against {P.framework_label(framework)}..."):
         report = _run(lambda: agent.gap_analysis(framework, current, scope, max_items))
     base = s.output_dir / "gap-analysis"
     csv_path = write_csv([i.model_dump() for i in report.items], stamped(base, f"{framework}-gaps", "csv"))
@@ -233,10 +282,10 @@ def map_controls(
     s = _settings()
     agent = _agent(s)
     fws = [f.strip() for f in frameworks.split(",") if f.strip()] or None
-    with console.status(f"Mapping controls for {topic}…"):
+    with console.status(f"Mapping controls for {topic}..."):
         cw = agent.crosswalk(topic, fws, max_items)
     path = write_csv([r.model_dump() for r in cw.rows], stamped(s.output_dir / "control-mapping", topic, "csv"))
-    table = Table(title=f"Crosswalk — {topic}")
+    table = Table(title=f"Crosswalk - {topic}")
     for col in ("Objective", "SOC 2", "ISO 27001", "CMMC", "ISO 42001"):
         table.add_column(col, overflow="fold")
     for r in cw.rows[:15]:
@@ -253,7 +302,7 @@ def risk(
     """Generate a scored starter risk register (5x5 likelihood x impact)."""
     s = _settings()
     agent = _agent(s, need_profile=True)
-    with console.status("Building risk register…"):
+    with console.status("Building risk register..."):
         rows = _run(lambda: agent.risk_register(count, focus))
     path = write_csv(rows, stamped(s.output_dir / "risk-register", focus or "risk-register", "csv"))
     table = Table(title="Risk register (sorted by inherent score)")
@@ -278,7 +327,7 @@ def inventory(
     if kind not in {"ai", "data"}:
         console.print("[red]kind must be 'ai' or 'data'[/red]")
         raise typer.Exit(1)
-    with console.status(f"Building {kind} inventory…"):
+    with console.status(f"Building {kind} inventory..."):
         rows = agent.ai_inventory(count) if kind == "ai" else agent.data_inventory(count)
     path = write_csv(rows, stamped(s.output_dir / "inventories", f"{kind}-inventory", "csv"))
     console.print(f"[green]{len(rows)} entries saved[/green] {path}")
@@ -289,7 +338,7 @@ def chat() -> None:
     """Interactive vCISO chat grounded in your knowledge base. Type /exit to quit."""
     s = _settings()
     agent = _agent(s)
-    console.print(Panel(f"GRC Agent chat · {s.model} · {len(agent.kb.chunks)} knowledge chunks\n{DATA_NOTICE}",
+    console.print(Panel(f"GRC Agent chat | {s.model} | {len(agent.kb.chunks)} knowledge chunks\n{DATA_NOTICE}",
                         style="cyan"))
     history: list[tuple[str, str]] = []
     transcript: list[str] = []
@@ -307,7 +356,7 @@ def chat() -> None:
         if not msg.strip():
             continue
         try:
-            with console.status("Thinking…"):
+            with console.status("Thinking..."):
                 reply = agent.chat_reply(history, msg)
         except DataGuardError as exc:
             console.print(f"[red]{exc}[/red]")
@@ -337,7 +386,7 @@ def kb_search(query: str, k: int = typer.Option(5, "--k", "-k", help="Number of 
     s = _settings()
     kb = KnowledgeBase.from_folder(s.knowledge_dir)
     for chunk, score in kb.search(query, k):
-        console.print(Panel(chunk.text[:700], title=f"{chunk.citation} · score {score:.2f}", title_align="left"))
+        console.print(Panel(chunk.text[:700], title=f"{chunk.citation} | score {score:.2f}", title_align="left"))
 
 
 if __name__ == "__main__":
