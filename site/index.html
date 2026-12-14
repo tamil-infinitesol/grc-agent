@@ -22,11 +22,12 @@
 <p><strong>macOS / Linux</strong></p>
 <pre id="sh">curl -LsSf https://grc-agent-nine.vercel.app/install.sh | sh</pre>
 
-<p class="muted">The installer asks for your Gemini API key (from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>) and saves it to <code>~/.grc-agent/.env</code>. Press Enter to skip and add it later.</p>
+<p class="muted">The installer asks for your Gemini API key (from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>) and saves it to <code>~/.grc-agent/.env</code>. If you skip it, <code>grc</code> asks for the key the first time you run it. Change it any time with <code>grc setup</code>.</p>
 
 <h2>Use</h2>
 <pre>grc            # opens the chat
 grc version    # checks the install and key
+grc setup      # set or change the API key
 grc init       # organization profile</pre>
 
 <p class="muted">Source: <a href="https://github.com/tamil-infinitesol/grc-agent">github.com/tamil-infinitesol/grc-agent</a></p>

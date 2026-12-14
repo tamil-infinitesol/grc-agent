@@ -16,7 +16,7 @@ from rich.table import Table
 from . import __version__
 from . import prompts as P
 from .agent import DataGuardError, GRCAgent, missing_sections
-from .config import ConfigError, Settings, load_settings
+from .config import Settings, global_env_file, load_settings, save_api_key
 from .exporters import stamped, write_csv, write_md
 from .guard import Finding
 from .knowledge import KnowledgeBase
@@ -59,14 +59,39 @@ def _settings() -> Settings:
     return load_settings()
 
 
+KEY_URL = "https://aistudio.google.com/apikey"
+
+
+def _mask(key: str) -> str:
+    return f"{key[:4]}...{key[-4:]}" if len(key) > 10 else "****"
+
+
+def _prompt_for_key() -> str | None:
+    """Ask for the Gemini key (hidden input), save it globally, and return it. None if skipped."""
+    console.print(f"Get a Gemini API key from {KEY_URL}")
+    try:
+        key = Prompt.ask("Paste your Gemini API key (input is hidden, Enter to skip)",
+                         password=True, default="", show_default=False).strip()
+    except (EOFError, KeyboardInterrupt):
+        return None
+    if not key:
+        return None
+    path = save_api_key(key)
+    console.print(f"[green]Saved key[/green] {_mask(key)} to {path}")
+    return key
+
+
 def _agent(settings: Settings, need_profile: bool = False) -> GRCAgent:
     from .llm import GeminiLLM
 
-    try:
-        key = settings.require_key()
-    except ConfigError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(2) from exc
+    key = settings.api_key
+    if not key and _interactive():
+        console.print("[yellow]No Gemini API key found.[/yellow]")
+        key = _prompt_for_key()
+    if not key:
+        console.print("[red]GEMINI_API_KEY is not set.[/red] Run [bold]grc setup[/bold] to save your key, "
+                      "or export GEMINI_API_KEY in your shell.")
+        raise typer.Exit(2)
     profile = load_profile(settings.profile_path)
     if profile.is_empty():
         console.print("[yellow]No organization profile found. Outputs will be generic.[/yellow]")
@@ -114,6 +139,21 @@ def version() -> None:
     """Show version and active model."""
     s = _settings()
     console.print(f"grc-agent {__version__} · model {s.model} · key {'set' if s.api_key else 'NOT set'}")
+
+
+@app.command()
+def setup() -> None:
+    """Save or replace your Gemini API key (stored in ~/.grc-agent/.env)."""
+    s = _settings()
+    if s.api_key:
+        console.print(f"Current key: {_mask(s.api_key)}. Paste a new one to replace it, or press Enter to keep it.")
+    if _prompt_for_key() is None:
+        if s.api_key:
+            console.print("Kept the current key.")
+        else:
+            console.print(f"[yellow]No key saved.[/yellow] Run [bold]grc setup[/bold] again when you have one "
+                          f"(or put GEMINI_API_KEY=... in {global_env_file()}).")
+            raise typer.Exit(2)
 
 
 @app.command()

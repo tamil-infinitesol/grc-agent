@@ -24,24 +24,58 @@ if ($env:Path -notlike "*$localBin*") {
 
 $grcHome = Join-Path $env:USERPROFILE ".grc-agent"
 $envFile = Join-Path $grcHome ".env"
-if (-not (Test-Path $envFile) -and -not $env:GEMINI_API_KEY) {
-    $key = Read-Host "Paste your Gemini API key (Enter to skip)"
-    if ($key) {
-        New-Item -ItemType Directory -Force $grcHome | Out-Null
-        Set-Content -Path $envFile -Value "GEMINI_API_KEY=$($key.Trim())" -Encoding ascii
-        Write-Host "Saved key to $envFile" -ForegroundColor Green
+
+function Get-SavedKey {
+    if (Test-Path $envFile) {
+        $line = Get-Content $envFile | Where-Object { $_ -match '^\s*GEMINI_API_KEY\s*=' } | Select-Object -Last 1
+        if ($line) { return ($line -replace '^\s*GEMINI_API_KEY\s*=\s*', '').Trim().Trim('"').Trim("'") }
     }
+    return ""
+}
+
+function Save-Key([string]$key) {
+    New-Item -ItemType Directory -Force $grcHome | Out-Null
+    $lines = @()
+    if (Test-Path $envFile) {
+        $lines = @(Get-Content $envFile | Where-Object { $_ -notmatch '^\s*GEMINI_API_KEY\s*=' })
+    }
+    $lines += "GEMINI_API_KEY=$key"
+    Set-Content -Path $envFile -Value $lines -Encoding ascii
+}
+
+$existing = Get-SavedKey
+Write-Host ""
+Write-Host "Gemini API key setup (get a key at https://aistudio.google.com/apikey)" -ForegroundColor Cyan
+if ($existing) {
+    Write-Host "A key is already saved ($($existing.Substring(0, [Math]::Min(4, $existing.Length)))...). Paste a new key to replace it, or press Enter to keep it."
+}
+try {
+    $secure = Read-Host "Paste your Gemini API key (input is hidden, Enter to skip)" -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $key = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+} catch {
+    $key = ""
+}
+$key = "$key".Trim().Trim('"').Trim("'")
+if ($key) {
+    Save-Key $key
+    $env:GEMINI_API_KEY = $key   # so the check below and this window use the new key
+    Write-Host "Saved key to $envFile" -ForegroundColor Green
+} elseif ($existing) {
+    Write-Host "Kept the saved key." -ForegroundColor Green
 }
 
 Write-Host ""
 Write-Host "Installed successfully!" -ForegroundColor Green
+$grcExe = Join-Path $localBin "grc.exe"
+if (Test-Path $grcExe) { & $grcExe version }
 Write-Host "Run from any folder (open a new terminal if 'grc' is not found yet):"
 Write-Host "  grc            # opens the chat"
 Write-Host "  grc version    # checks the install and key"
+Write-Host "  grc setup      # change the API key"
 Write-Host "  grc init       # organization profile"
-if (-not (Test-Path $envFile) -and -not $env:GEMINI_API_KEY) {
+if (-not (Get-SavedKey) -and -not $env:GEMINI_API_KEY) {
     Write-Host ""
-    Write-Host "No API key yet. Add it later with:" -ForegroundColor Yellow
-    Write-Host "  New-Item -ItemType Directory -Force `"$grcHome`" | Out-Null"
-    Write-Host "  Set-Content `"$envFile`" `"GEMINI_API_KEY=your-key-here`" -Encoding ascii"
+    Write-Host "No API key yet. 'grc' will ask for it the first time you run it, or run: grc setup" -ForegroundColor Yellow
 }

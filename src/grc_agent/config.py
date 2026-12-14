@@ -29,7 +29,7 @@ class Settings:
     def require_key(self) -> str:
         if not self.api_key:
             raise ConfigError(
-                "GEMINI_API_KEY is not set. Copy .env.example to .env and add your key, "
+                "GEMINI_API_KEY is not set. Run `grc setup` to save your key, "
                 "or export GEMINI_API_KEY in your shell."
             )
         return self.api_key
@@ -68,3 +68,28 @@ def load_settings(base_dir: Path | None = None) -> Settings:
         profile_path=_resolve_profile_path(base),
         temperature=float(os.getenv("GEMINI_TEMPERATURE", "0.3")),
     )
+
+
+def global_env_file() -> Path:
+    return GLOBAL_HOME / ".env"
+
+
+def save_api_key(key: str, env_file: Path | None = None) -> Path:
+    """Write GEMINI_API_KEY to the global .env (keeping any other lines) and load it into this process."""
+    key = key.strip().strip('"').strip("'")
+    if not key:
+        raise ValueError("API key is empty")
+    path = env_file or global_env_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = []
+    if path.exists():
+        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines()
+                 if not ln.strip().startswith(("GEMINI_API_KEY=", "export GEMINI_API_KEY="))]
+    lines.append(f"GEMINI_API_KEY={key}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    os.environ["GEMINI_API_KEY"] = key
+    return path

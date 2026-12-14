@@ -7,7 +7,7 @@ import csv
 import pytest
 from typer.testing import CliRunner
 
-from grc_agent import cli, llm
+from grc_agent import cli, config, llm
 from grc_agent.profile import OrgProfile, save_profile
 
 from .conftest import ROOT, FakeLLM
@@ -22,6 +22,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("GRC_NONINTERACTIVE", "1")
     monkeypatch.setenv("GRC_KNOWLEDGE_DIR", str(ROOT / "knowledge"))
     monkeypatch.setattr(llm, "GeminiLLM", lambda **kw: FakeLLM())
+    monkeypatch.setattr(config, "GLOBAL_HOME", tmp_path / "home")  # never touch the real ~/.grc-agent
     save_profile(OrgProfile(org_name="Acme", frameworks="soc2"), tmp_path / ".grc" / "org_profile.yaml")
     return tmp_path
 
@@ -67,6 +68,36 @@ def test_missing_key_exits_cleanly(env, monkeypatch):
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     result = runner.invoke(cli.app, ["risk"])
     assert result.exit_code == 2 and "GEMINI_API_KEY" in result.output
+
+
+def test_missing_key_prompts_and_saves(env, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setattr(cli, "_interactive", lambda: True)
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *a, **kw: "  AIzaNewKey123456  ")
+    result = runner.invoke(cli.app, ["risk"])
+    assert result.exit_code == 0, result.output
+    assert (env / "home" / ".env").read_text().strip() == "GEMINI_API_KEY=AIzaNewKey123456"
+
+
+def test_setup_replaces_key_and_keeps_other_lines(env, monkeypatch):
+    home = env / "home"
+    home.mkdir()
+    (home / ".env").write_text("GEMINI_MODEL=gemini-2.5-pro\nGEMINI_API_KEY=old\n")
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *a, **kw: "AIzaReplacement999")
+    result = runner.invoke(cli.app, ["setup"])
+    assert result.exit_code == 0, result.output
+    lines = (home / ".env").read_text().splitlines()
+    assert lines == ["GEMINI_MODEL=gemini-2.5-pro", "GEMINI_API_KEY=AIzaReplacement999"]
+
+
+def test_setup_skip_without_key_exits_2(env, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *a, **kw: "")
+    result = runner.invoke(cli.app, ["setup"])
+    assert result.exit_code == 2
+    assert not (env / "home" / ".env").exists()
 
 
 def test_unknown_framework(env):
