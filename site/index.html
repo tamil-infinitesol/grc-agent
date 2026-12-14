@@ -30,6 +30,16 @@ grc version    # checks the install and key
 grc setup      # set or change the API key
 grc init       # organization profile</pre>
 
+<h2>Update</h2>
+<p class="muted">Run the install command again. It keeps your saved key unless you paste a new one.</p>
+
+<h2>Uninstall</h2>
+<p><strong>Windows (PowerShell)</strong></p>
+<pre id="ups">irm https://grc-agent-nine.vercel.app/uninstall.ps1 | iex</pre>
+<p><strong>macOS / Linux</strong></p>
+<pre id="ush">curl -LsSf https://grc-agent-nine.vercel.app/uninstall.sh | sh</pre>
+<p class="muted">Removes the <code>grc</code> and <code>grc-agent</code> commands, then asks whether to delete your saved API key and organization profile (<code>~/.grc-agent</code>). The default is to keep them. Reports you created are never touched.</p>
+
 <p class="muted">Source: <a href="https://github.com/tamil-infinitesol/grc-agent">github.com/tamil-infinitesol/grc-agent</a></p>
 <script>
   for (const pre of document.querySelectorAll("pre[id]")) {
