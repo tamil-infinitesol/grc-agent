@@ -20,9 +20,13 @@ from .config import Settings, global_env_file, load_settings, save_api_key
 from .exporters import stamped, write_csv, write_md
 from .guard import Finding
 from .knowledge import KnowledgeBase
+from .llm import LLMError
 from .profile import QUESTIONS, OrgProfile, load_profile, save_profile
 
-app = typer.Typer(help="GRC Agent - AI-assisted governance, risk and compliance (Gemini).")
+app = typer.Typer(
+    help="GRC Agent - AI-assisted governance, risk and compliance (Gemini).",
+    pretty_exceptions_show_locals=False,  # a traceback must never print the API key
+)
 kb_app = typer.Typer(help="Inspect the local knowledge base.")
 app.add_typer(kb_app, name="kb")
 console = Console()
@@ -108,8 +112,14 @@ def _agent(settings: Settings, need_profile: bool = False) -> GRCAgent:
         if need_profile and _interactive() and Confirm.ask("Run the profile questionnaire now?", default=True):
             profile = _run_init(settings, profile)
     kb = KnowledgeBase.from_folder(settings.knowledge_dir)
-    llm = GeminiLLM(api_key=key, model=settings.model, temperature=settings.temperature)
+    llm = GeminiLLM(api_key=key, model=settings.model, temperature=settings.temperature,
+                    fallback_models=settings.fallback_models, on_fallback=_fallback_notice)
     return GRCAgent(llm, kb, profile, guard_hook=_guard_hook)
+
+
+def _fallback_notice(old: str, new: str) -> None:
+    console.print(f"[yellow]Model {old} is unavailable; using {new} instead.[/yellow] "
+                  f"[dim]Set GEMINI_MODEL={new} in ~/.grc-agent/.env to make this permanent.[/dim]")
 
 
 def _ask_all(questions: list[str]) -> dict[str, str]:
@@ -361,6 +371,9 @@ def chat() -> None:
         except DataGuardError as exc:
             console.print(f"[red]{exc}[/red]")
             continue
+        except LLMError as exc:
+            console.print(f"[red]{exc}[/red]")
+            continue
         history += [("user", msg), ("model", reply)]
         history = history[-20:]  # keep the last 10 exchanges
         transcript += [f"**You:** {msg}", f"**GRC Agent:**\n\n{reply}"]
@@ -389,5 +402,23 @@ def kb_search(query: str, k: int = typer.Option(5, "--k", "-k", help="Number of 
         console.print(Panel(chunk.text[:700], title=f"{chunk.citation} | score {score:.2f}", title_align="left"))
 
 
+def main() -> None:
+    """Console entry point: show actionable errors instead of tracebacks."""
+    try:
+        app()
+    except LLMError as exc:
+        console.print(f"[red]{exc}[/red]")
+        sys.exit(4)
+    except KeyboardInterrupt:
+        console.print("\nCancelled.")
+        sys.exit(130)
+    except Exception as exc:
+        if os.getenv("GRC_DEBUG", "").lower() in {"1", "true", "yes"}:
+            raise
+        console.print(f"[red]Unexpected error:[/red] {type(exc).__name__}: {exc}\n"
+                      "[dim]Run again with GRC_DEBUG=1 for full details, and report it if it keeps happening.[/dim]")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    app()
+    main()

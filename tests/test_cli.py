@@ -125,5 +125,27 @@ def test_cli_source_prints_ascii_only():
     assert src.isascii(), [ch for ch in src if not ch.isascii()][:5]
 
 
+def test_chat_survives_model_errors(env, monkeypatch):
+    class FailingLLM(FakeLLM):
+        def chat(self, history, system):
+            raise cli.LLMError("Gemini is overloaded or unavailable right now. Try again in a minute.")
+
+    monkeypatch.setattr(llm, "GeminiLLM", lambda **kw: FailingLLM())
+    result = runner.invoke(cli.app, ["chat"], input="hello\n/exit\n")
+    assert result.exit_code == 0, result.output
+    assert "overloaded" in result.output and "Traceback" not in result.output
+
+
+def test_main_turns_model_errors_into_exit_code_4(env, monkeypatch, capsys):
+    def boom():
+        raise cli.LLMError("The model 'x' is not available for your API key.")
+
+    monkeypatch.setattr(cli, "app", boom)
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 4
+    assert "not available" in capsys.readouterr().out
+
+
 def test_unknown_framework(env):
     assert runner.invoke(cli.app, ["gap", "pci"]).exit_code == 1

@@ -23,8 +23,8 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.5"]
 
 [project.scripts]
-grc-agent = "grc_agent.cli:app"
-grc = "grc_agent.cli:app"
+grc-agent = "grc_agent.cli:main"
+grc = "grc_agent.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

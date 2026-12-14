@@ -47,7 +47,7 @@ jobs:
       - name: Run agent
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           GRC_NONINTERACTIVE: "1"
           # Inputs are passed through env vars (never interpolated into the script) to prevent injection.
           CMD: ${{ inputs.command }}

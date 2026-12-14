@@ -21,7 +21,43 @@ the draft and warns you if a section is missing.
 
 ---
 
-## 1. Quick start
+## Install
+
+Windows (PowerShell):
+
+```powershell
+irm https://grc-agent-nine.vercel.app/install.ps1 | iex
+```
+
+macOS / Linux:
+
+```bash
+curl -LsSf https://grc-agent-nine.vercel.app/install.sh | sh
+```
+
+The installer asks for your Gemini API key and saves it to `~/.grc-agent/.env`. If you skip it, `grc` asks
+the first time you run it; change it later with `grc setup`. Check the install with `grc version`.
+To update, run the install command again.
+
+Uninstall (asks before deleting your saved key and profile; set `GRC_PURGE=1` to delete them without asking):
+
+```powershell
+irm https://grc-agent-nine.vercel.app/uninstall.ps1 | iex      # Windows
+```
+
+```bash
+curl -LsSf https://grc-agent-nine.vercel.app/uninstall.sh | sh  # macOS / Linux
+```
+
+### Model
+
+The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` in `~/.grc-agent/.env` to use another one.
+If your model is retired for your key or overloaded, `grc` switches to the next one in
+`GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash`) and tells you.
+Set `GEMINI_FALLBACK_MODELS=` (empty) to turn fallback off. Errors are shown as one-line messages; set
+`GRC_DEBUG=1` to see the full traceback.
+
+## 1. Quick start (from source)
 
 Requirements: Python 3.10+ and a Gemini API key ([Google AI Studio](https://aistudio.google.com/apikey)).
 
@@ -67,7 +103,7 @@ Add your own policies, SOPs, prior audit reports or control matrices to make ans
 2. **Settings → Secrets and variables → Actions → New repository secret**
    - `GEMINI_API_KEY`: your key (required to run the agent in Actions)
    - `GRC_ORG_PROFILE`: optional; paste the contents of your local `.grc/org_profile.yaml`
-   - Variable `GEMINI_MODEL`: optional; overrides the default model
+   - Variable `GEMINI_MODEL`: optional; overrides the default model (`gemini-3.5-flash-lite`)
 3. **CI** (`.github/workflows/ci.yml`) runs lint and the test suite on every push and pull request.
    It uses a fake model, so it never needs the key.
 4. **Run the agent from the browser:** go to **Actions → Run GRC Agent → Run workflow**, pick a command and target

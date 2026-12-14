@@ -9,7 +9,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+# Tried in order when the chosen model is retired for your key (404) or overloaded (5xx).
+DEFAULT_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash")
 GLOBAL_HOME = Path.home() / ".grc-agent"
 
 
@@ -21,6 +23,7 @@ class ConfigError(RuntimeError):
 class Settings:
     api_key: str | None
     model: str
+    fallback_models: tuple[str, ...]
     knowledge_dir: Path
     output_dir: Path
     profile_path: Path
@@ -56,13 +59,21 @@ def _resolve_profile_path(base: Path) -> Path:
     return GLOBAL_HOME / "org_profile.yaml"
 
 
+def _fallback_models() -> tuple[str, ...]:
+    raw = os.getenv("GEMINI_FALLBACK_MODELS")
+    if raw is None:
+        return DEFAULT_FALLBACK_MODELS
+    return tuple(m.strip() for m in raw.split(",") if m.strip())  # empty value disables fallback
+
+
 def load_settings(base_dir: Path | None = None) -> Settings:
     base = Path(base_dir or Path.cwd())
     load_dotenv(base / ".env", override=False)
     load_dotenv(GLOBAL_HOME / ".env", override=False)
     return Settings(
         api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
-        model=os.getenv("GEMINI_MODEL", DEFAULT_MODEL),
+        model=os.getenv("GEMINI_MODEL") or DEFAULT_MODEL,
+        fallback_models=_fallback_models(),
         knowledge_dir=_resolve_knowledge_dir(base),
         output_dir=Path(os.getenv("GRC_OUTPUT_DIR", base / "output")),
         profile_path=_resolve_profile_path(base),
