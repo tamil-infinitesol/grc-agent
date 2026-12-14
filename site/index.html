@@ -4,50 +4,136 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GRC Agent: install</title>
+<meta name="description" content="GRC Agent: AI governance, risk and compliance assistant for the terminal, powered by Google Gemini.">
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 48px auto; padding: 0 20px; line-height: 1.6; color: #1a1a1a; }
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 48px auto; padding: 0 20px; line-height: 1.6; color: #1a1a1a; }
   h1 { margin-bottom: 4px; }
-  pre { background: #111; color: #eee; padding: 14px 16px; border-radius: 8px; overflow-x: auto; }
-  .muted { color: #666; }
-  button { font: inherit; font-size: 14px; padding: 4px 12px; margin-top: -6px; cursor: pointer; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+  h2 { margin-top: 40px; border-bottom: 1px solid #e5e5e5; padding-bottom: 4px; }
+  h3 { margin: 24px 0 4px; font-size: 1.05em; }
+  pre { background: #111; color: #eee; padding: 14px 16px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
+  code { background: #f2f2f2; padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+  pre code { background: none; padding: 0; font-size: 1em; }
+  .muted { color: #555; }
+  .c { color: #8a8a8a; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 0.95em; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid #eee; }
+  th { font-weight: 600; }
+  td:first-child { white-space: nowrap; }
+  nav a { margin-right: 14px; }
+  button { font: inherit; font-size: 14px; padding: 4px 12px; margin-bottom: 8px; cursor: pointer; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+  button:focus-visible, a:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 </style>
 </head>
 <body>
 <h1>GRC Agent</h1>
-<p class="muted">AI governance, risk and compliance assistant for the terminal (Gemini).</p>
+<p class="muted">AI governance, risk and compliance assistant for the terminal, powered by Google Gemini.
+Drafts policies, runs gap analyses, maps controls across frameworks and builds risk registers and inventories.</p>
+<nav><a href="#install">Install</a><a href="#start">Get started</a><a href="#commands">Commands</a><a href="#config">Settings</a><a href="#update">Update</a><a href="#uninstall">Uninstall</a></nav>
 
-<h2>Install</h2>
+<h2 id="install">Install</h2>
 <p><strong>Windows (PowerShell)</strong></p>
 <pre id="ps">irm https://grc-agent-nine.vercel.app/install.ps1 | iex</pre>
 <p><strong>macOS / Linux</strong></p>
 <pre id="sh">curl -LsSf https://grc-agent-nine.vercel.app/install.sh | sh</pre>
+<p class="muted">The installer asks for your Gemini API key (create one in <a href="https://aistudio.google.com/apikey">Google AI Studio</a>), saves it to <code>~/.grc-agent/.env</code> and checks the install. If you skip the key, <code>grc</code> asks for it the first time you run it. Open a new terminal if <code>grc</code> is not found right after installing.</p>
 
-<p class="muted">The installer asks for your Gemini API key (from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>) and saves it to <code>~/.grc-agent/.env</code>. If you skip it, <code>grc</code> asks for the key the first time you run it. Change it any time with <code>grc setup</code>.</p>
+<h2 id="start">Get started</h2>
+<pre><code>grc version    <span class="c"># check the install, model and API key</span>
+grc init       <span class="c"># answer a short questionnaire about your organization</span>
+grc            <span class="c"># open the chat</span></code></pre>
+<p class="muted">Every output is tailored to your organization profile, so run <code>grc init</code> once before generating documents. Files are saved in an <code>output</code> folder in the current directory.</p>
 
-<h2>Use</h2>
-<pre>grc            # opens the chat
-grc version    # checks the install and key
-grc setup      # set or change the API key
-grc init       # organization profile</pre>
+<h2 id="commands">Commands</h2>
 
-<h2>Update</h2>
+<h3>Setup</h3>
+<table>
+  <tr><th>Command</th><th>What it does</th></tr>
+  <tr><td><code>grc version</code></td><td>Shows the version, model, API key status, knowledge base and profile.</td></tr>
+  <tr><td><code>grc --version</code></td><td>Prints only the version number.</td></tr>
+  <tr><td><code>grc setup</code></td><td>Saves or replaces your Gemini API key.</td></tr>
+  <tr><td><code>grc init</code></td><td>Creates or updates your organization profile.</td></tr>
+  <tr><td><code>grc --help</code></td><td>Lists all commands. Add <code>--help</code> to any command for its options.</td></tr>
+</table>
+
+<h3>Chat</h3>
+<table>
+  <tr><th>Command</th><th>What it does</th></tr>
+  <tr><td><code>grc</code> or <code>grc chat</code></td><td>Interactive vCISO chat grounded in the built-in knowledge base.</td></tr>
+  <tr><td><code>/save</code></td><td>In the chat: saves the conversation to <code>output/chats</code>.</td></tr>
+  <tr><td><code>/exit</code></td><td>In the chat: quits (<code>/quit</code> also works).</td></tr>
+</table>
+
+<h3>Policies</h3>
+<pre><code>grc policy "Access Control Policy"                  <span class="c"># asks clarifying questions first</span>
+grc policy "Incident Response Policy" --no-questions</code></pre>
+<p class="muted">Drafts an audit-ready policy in the standard 8-section format and saves it as Markdown in <code>output/policies</code>.</p>
+
+<h3>Gap analysis</h3>
+<pre><code>grc gap soc2                                        <span class="c"># asks about your current state</span>
+grc gap iso27001 --scope "Annex A.8"
+grc gap hipaa --state current-state.md              <span class="c"># describe your current state in a file</span></code></pre>
+<p class="muted">Frameworks: <code>soc2</code>, <code>iso27001</code>, <code>cmmc</code>, <code>iso42001</code>, <code>hipaa</code>, <code>cis</code>. Options: <code>--scope</code>, <code>--state FILE</code>, <code>--max-items N</code> (default 25), <code>--questions N</code> (default 10, 0 to skip). Saves a CSV and a Markdown report in <code>output/gap-analysis</code>.</p>
+
+<h3>Control mapping</h3>
+<pre><code>grc map "access control"
+grc map all --frameworks soc2,iso27001,cmmc,iso42001 --max-items 40</code></pre>
+<p class="muted">Builds a cross-framework crosswalk (CSV) in <code>output/control-mapping</code>. Default frameworks come from your profile.</p>
+
+<h3>Risk register</h3>
+<pre><code>grc risk
+grc risk --count 20 --focus "generative AI"</code></pre>
+<p class="muted">Generates a scored starter risk register (5x5 likelihood x impact) in <code>output/risk-register</code>. Options: <code>--count N</code> (default 15), <code>--focus TEXT</code>.</p>
+
+<h3>Inventories</h3>
+<pre><code>grc inventory ai                                    <span class="c"># AI system inventory (ISO 42001)</span>
+grc inventory data --count 15                       <span class="c"># data inventory</span></code></pre>
+<p class="muted">Creates a starter inventory (CSV) in <code>output/inventories</code>. Option: <code>--count N</code> (default 10).</p>
+
+<h3>Knowledge base (offline)</h3>
+<pre><code>grc kb list                                         <span class="c"># documents the agent draws on</span>
+grc kb search "multi-factor authentication" -k 3</code></pre>
+<p class="muted">Searches the built-in knowledge base locally. No API call is made.</p>
+
+<h2 id="config">Settings</h2>
+<p class="muted">Settings live in <code>~/.grc-agent/.env</code>. A <code>.env</code> file in the current folder takes priority.</p>
+<table>
+  <tr><th>Setting</th><th>Purpose</th></tr>
+  <tr><td><code>GEMINI_API_KEY</code></td><td>Your API key. Set it with <code>grc setup</code>.</td></tr>
+  <tr><td><code>GEMINI_MODEL</code></td><td>Model to use. Default: <code>gemini-3.5-flash-lite</code>.</td></tr>
+  <tr><td><code>GEMINI_FALLBACK_MODELS</code></td><td>Comma-separated models to switch to if yours is retired or overloaded. Leave empty to turn fallback off.</td></tr>
+  <tr><td><code>GRC_OUTPUT_DIR</code></td><td>Where files are saved. Default: <code>output</code> in the current folder.</td></tr>
+  <tr><td><code>GRC_DEBUG=1</code></td><td>Show full error details instead of a one-line message.</td></tr>
+</table>
+<p class="muted"><strong>Data handling:</strong> prompts are sent to the Google Gemini API. Do not enter PHI, CUI, customer data or secrets unless your Gemini terms and your AI policy allow it. The agent warns you if it spots sensitive data before sending. Outputs are drafts: a qualified reviewer must approve them.</p>
+
+<h2 id="update">Update</h2>
 <p class="muted">Run the install command again. It keeps your saved key unless you paste a new one.</p>
 
-<h2>Uninstall</h2>
+<h2 id="uninstall">Uninstall</h2>
+<p class="muted">Close any open <code>grc</code> windows first.</p>
 <p><strong>Windows (PowerShell)</strong></p>
 <pre id="ups">irm https://grc-agent-nine.vercel.app/uninstall.ps1 | iex</pre>
 <p><strong>macOS / Linux</strong></p>
 <pre id="ush">curl -LsSf https://grc-agent-nine.vercel.app/uninstall.sh | sh</pre>
-<p class="muted">Removes the <code>grc</code> and <code>grc-agent</code> commands, then asks whether to delete your saved API key and organization profile (<code>~/.grc-agent</code>). The default is to keep them. Reports you created are never touched.</p>
+<p class="muted">Removes the <code>grc</code> and <code>grc-agent</code> commands, then asks whether to delete your saved API key, settings and profile (<code>~/.grc-agent</code>). The default is to keep them. Reports you created are never touched.</p>
+<p><strong>Remove everything without being asked</strong></p>
+<pre id="ups-purge">$env:GRC_PURGE = "1"; irm https://grc-agent-nine.vercel.app/uninstall.ps1 | iex</pre>
+<pre id="ush-purge">curl -LsSf https://grc-agent-nine.vercel.app/uninstall.sh | GRC_PURGE=1 sh</pre>
 
-<p class="muted">Source: <a href="https://github.com/tamil-infinitesol/grc-agent">github.com/tamil-infinitesol/grc-agent</a></p>
+<p class="muted" style="margin-top:40px">Source: <a href="https://github.com/tamil-infinitesol/grc-agent">github.com/tamil-infinitesol/grc-agent</a></p>
 <script>
   for (const pre of document.querySelectorAll("pre[id]")) {
     const b = document.createElement("button");
+    b.type = "button";
     b.textContent = "Copy";
+    b.setAttribute("aria-label", "Copy command");
     b.onclick = async () => {
-      await navigator.clipboard.writeText(pre.textContent);
-      b.textContent = "Copied";
+      try {
+        await navigator.clipboard.writeText(pre.textContent.trim());
+        b.textContent = "Copied";
+      } catch {
+        b.textContent = "Select and copy manually";
+      }
       setTimeout(() => (b.textContent = "Copy"), 1500);
     };
     pre.after(b);

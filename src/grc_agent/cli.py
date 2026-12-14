@@ -217,7 +217,7 @@ def setup() -> None:
 
 @app.command()
 def init() -> None:
-    """Create or update the organization profile (.grc/org_profile.yaml)."""
+    """Create or update the organization profile (~/.grc-agent, or .grc/ if this folder has one)."""
     s = _settings()
     _run_init(s, load_profile(s.profile_path))
 

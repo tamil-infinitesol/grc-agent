@@ -53,6 +53,7 @@ def test_risk_command_scores(env):
 def test_map_and_inventory(env):
     assert runner.invoke(cli.app, ["map", "access control"]).exit_code == 0
     assert runner.invoke(cli.app, ["inventory", "ai", "--count", "1"]).exit_code == 0
+    assert runner.invoke(cli.app, ["inventory", "data", "--count", "1"]).exit_code == 0
     assert list((env / "output" / "control-mapping").glob("*.csv"))
     assert list((env / "output" / "inventories").glob("ai-inventory_*.csv"))
 

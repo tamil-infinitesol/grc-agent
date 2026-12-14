@@ -13,6 +13,8 @@ from grc_agent.schemas import (
     AISystem,
     Crosswalk,
     CrosswalkRow,
+    DataAsset,
+    DataInventory,
     GapItem,
     GapReport,
     Questions,
@@ -71,6 +73,12 @@ class FakeLLM:
                             vendor_training_retention_terms="no training", monitoring="logs", owner="CTO",
                             iso42001_controls="A.6.2.4")
             return AIInventory(systems=[sys_])
+        if schema is DataInventory:
+            asset = DataAsset(asset_name="CRM", description="Customer records", classification="Confidential",
+                              data_elements="name, email", system_of_record="Salesforce", owner="Sales Ops",
+                              location="US", retention="7 years", regulations="GDPR", encryption="AES-256",
+                              access="Role-based", third_parties="Salesforce")
+            return DataInventory(assets=[asset])
         raise AssertionError(f"unexpected schema {schema}")
 
 
